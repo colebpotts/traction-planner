@@ -1,8 +1,10 @@
 "use client";
 
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { useState, type ChangeEvent } from "react";
 import { dayLabel, duration } from "@/lib/dates";
 import { rank } from "@/lib/pick";
+import { STAGES, stageOf, type Stage } from "@/lib/stage";
 import { readBackup } from "@/lib/store";
 import { isQuestion, type Bucket, type Item, type Snapshot } from "@/lib/types";
 import { newBucket, useApp } from "./AppProvider";
@@ -10,82 +12,136 @@ import { BucketDialog } from "./BucketDialog";
 import { Dialog } from "./Dialog";
 import { Welcome } from "./Welcome";
 
-const TOP = 3;
+const TOP = 5;
+const EMPTY: Record<Stage, string> = {
+  todo: "Nothing waiting.",
+  doing: "Drag something here, or press Start on Now.",
+  done: "Finished work lands here.",
+};
 
 export function Board() {
-  const { status, buckets, items, now, setDump, setDone } = useApp();
+  const { status, buckets, items, now, setDump, move } = useApp();
+  const [filter, setFilter] = useState("all");
   const [edit, setEdit] = useState<{ bucket: Bucket; isNew: boolean } | null>(null);
-  if (status !== "ready") return <main className="board" aria-busy={status === "loading"}>{status === "error" && <p>This browser is blocking storage for the page. Turn off private browsing, then reload.</p>}</main>;
+  const [dragging, setDragging] = useState<string | null>(null);
+  // On a phone, a short hold picks a card up, so swiping still scrolls.
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
+
+  if (status !== "ready")
+    return (
+      <main className="board" aria-busy={status === "loading"}>
+        {status === "error" && <p>This browser is blocking storage for the page. Turn off private browsing, then reload.</p>}
+      </main>
+    );
   if (!buckets.length) return <Welcome />;
 
-  const open = items.filter((i) => !i.done_at && !i.parent_id);
-  const loose = open.filter((i) => !buckets.some((b) => b.id === i.bucket_id));
-  const finished = items.filter((i) => i.done_at).sort((a, b) => b.done_at!.localeCompare(a.done_at!)).slice(0, 20);
+  const known = new Set(buckets.map((b) => b.id));
+  const roots = items.filter((i) => !i.parent_id);
+  const loose = roots.some((i) => !known.has(i.bucket_id ?? ""));
+  const bucket = buckets.find((b) => b.id === filter);
+  const view = bucket || (filter === "none" && loose) ? filter : "all";
+  const shown = roots.filter((i) => view === "all" || (view === "none" ? !known.has(i.bucket_id ?? "") : i.bucket_id === view));
+  const held = items.find((i) => i.id === dragging);
+
+  const inStage = (stage: Stage) => {
+    const list = shown.filter((i) => stageOf(i) === stage);
+    return stage === "done" ? list.sort((a, b) => b.done_at!.localeCompare(a.done_at!)) : rank(list, buckets, now);
+  };
 
   return (
     <main className="board">
-      <div className="head">
-        <h1>My board</h1>
-        <button className="ghost" onClick={() => setDump("")}>Paste a list</button>
-        <button className="ghost" onClick={() => setEdit({ bucket: newBucket("", buckets.length), isNew: true })}>New bucket</button>
+      <h1 className="hidden">My board</h1>
+      <div className="filters">
+        <div className="sections" role="group" aria-label="Show">
+          {[{ id: "all", name: "Everything" }, ...buckets, ...(loose ? [{ id: "none", name: "No bucket" }] : [])].map((b) => (
+            <button key={b.id} aria-pressed={view === b.id} onClick={() => setFilter(b.id)}>{b.name}</button>
+          ))}
+        </div>
+        <div className="tools">
+          {bucket?.goal && <p><i>{bucket.goal}</i></p>}
+          {bucket && <button className="link" onClick={() => setEdit({ bucket, isNew: false })}>Edit {bucket.name}</button>}
+          <button className="link" onClick={() => setEdit({ bucket: newBucket("", buckets.length), isNew: true })}>New bucket</button>
+          <button className="link" onClick={() => setDump("")}>Paste a list</button>
+        </div>
       </div>
-      <div className="columns">
-        {buckets.map((b) => (
-          <Column key={b.id} name={b.name} goal={b.goal} color={b.color} items={rank(open.filter((i) => i.bucket_id === b.id), buckets, now)} onEdit={() => setEdit({ bucket: b, isNew: false })} />
-        ))}
-        {loose.length > 0 && <Column name="Unsorted" goal="" color="slate" items={rank(loose, buckets, now)} />}
-      </div>
-      {finished.length > 0 && (
-        <details className="finished-list">
-          <summary>Finished</summary>
-          <ul>
-            {finished.map((i) => (
-              <li key={i.id}><span>{i.title}</span><button className="link" onClick={() => void setDone(i, false)}>Put back</button></li>
-            ))}
-          </ul>
-        </details>
-      )}
+
+      <DndContext
+        id="board"
+        sensors={sensors}
+        onDragStart={(e) => setDragging(String(e.active.id))}
+        onDragCancel={() => setDragging(null)}
+        onDragEnd={(e) => {
+          setDragging(null);
+          const item = items.find((i) => i.id === e.active.id);
+          const stage = e.over?.id as Stage | undefined;
+          if (item && stage && stageOf(item) !== stage) void move(item, stage);
+        }}
+      >
+        <div className="kanban" data-dragging={Boolean(dragging)}>
+          {STAGES.map((s) => (
+            <Column key={s.id + view} stage={s.id} name={s.name} items={inStage(s.id)} showBucket={view === "all"} />
+          ))}
+        </div>
+        <DragOverlay dropAnimation={null}>{held && <div className="card held"><Face item={held} showBucket={view === "all"} /></div>}</DragOverlay>
+      </DndContext>
+
       <Backup />
       {edit && <BucketDialog key={edit.bucket.id} {...edit} onClose={() => setEdit(null)} />}
     </main>
   );
 }
 
-function Column({ name, goal, color, items, onEdit }: { name: string; goal: string; color: string; items: Item[]; onEdit?: () => void }) {
+function Column({ stage, name, items, showBucket }: { stage: Stage; name: string; items: Item[]; showBucket: boolean }) {
+  const { setNodeRef, isOver } = useDroppable({ id: stage });
   const [all, setAll] = useState(false);
-  const shown = all ? items : items.slice(0, TOP);
   const rest = items.length - TOP;
   return (
-    <section className="column" data-color={color} aria-label={name}>
-      <div className="top">
-        <h2>{name}</h2>
-        {onEdit && <button className="link" aria-label={`Edit ${name}`} onClick={onEdit}>Edit</button>}
-      </div>
-      {goal && <p className="goal">{goal}</p>}
-      {items.length ? <ul>{shown.map((i) => <Row key={i.id} item={i} />)}</ul> : <p className="empty">Nothing here. Enjoy it.</p>}
-      {rest > 0 && <button className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show the top 3" : `${rest} more`}</button>}
+    <section ref={setNodeRef} className="column" data-over={isOver} aria-label={name}>
+      <h2>{name}</h2>
+      {items.length ? (
+        <ul>{(all ? items : items.slice(0, TOP)).map((i) => <Card key={i.id} item={i} showBucket={showBucket} />)}</ul>
+      ) : (
+        <p className="empty">{EMPTY[stage]}</p>
+      )}
+      {rest > 0 && <button className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${TOP}` : `${rest} more`}</button>}
     </section>
   );
 }
 
-function Row({ item }: { item: Item }) {
-  const { items, now, setDone, setEditing } = useApp();
-  const next = items.filter((i) => i.parent_id === item.id && !i.done_at).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-  const facts = [
-    isQuestion(item) && "Open question",
-    item.minutes && duration(item.minutes),
-    item.due_on && (item.due_on < now ? `Was due ${dayLabel(item.due_on, now)}` : `Due ${dayLabel(item.due_on, now)}`),
-    item.planned_on && item.planned_on >= now && `Planned ${dayLabel(item.planned_on, now)}`,
-  ].filter(Boolean) as string[];
+function Card({ item, showBucket }: { item: Item; showBucket: boolean }) {
+  const { move, setEditing } = useApp();
+  const { setNodeRef, listeners, isDragging } = useDraggable({ id: item.id });
   return (
-    <li>
-      <button className="tick" aria-label={`Mark done: ${item.title}`} onClick={() => void setDone(item, true)}><i /></button>
-      <button className="title" onClick={() => setEditing(item.id)}>
-        <span>{item.title}</span>
-        {next && <small>Next: {next.title}</small>}
-        {facts.length > 0 && <small className="facts">{facts.map((f) => <em key={f}>{f}</em>)}</small>}
-      </button>
+    <li ref={setNodeRef} className="card" data-moving={isDragging} {...listeners}>
+      <button className="tick" role="checkbox" aria-checked={Boolean(item.done_at)} aria-label={`Done: ${item.title}`} onClick={() => void move(item, item.done_at ? "todo" : "done")}><i /></button>
+      <button className="open" onClick={() => setEditing(item.id)}><Face item={item} showBucket={showBucket} /></button>
     </li>
+  );
+}
+
+function Face({ item, showBucket }: { item: Item; showBucket: boolean }) {
+  const { items, buckets, now } = useApp();
+  const bucket = buckets.find((b) => b.id === item.bucket_id)?.name;
+  const next = items.filter((i) => i.parent_id === item.id && !i.done_at).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+  const facts = item.done_at
+    ? [showBucket && bucket]
+    : [
+        showBucket && bucket,
+        isQuestion(item) && "open question",
+        item.minutes && duration(item.minutes),
+        item.due_on && `${item.due_on < now ? "was due" : "due"} ${dayLabel(item.due_on, now)}`,
+        item.planned_on && item.planned_on >= now && `planned ${dayLabel(item.planned_on, now)}`,
+      ];
+  const line = facts.filter(Boolean).join(", ");
+  return (
+    <>
+      <b>{item.title}</b>
+      {next && !item.done_at && <span>Next: {next.title}</span>}
+      {line && <small>{line}</small>}
+    </>
   );
 }
 
@@ -113,8 +169,8 @@ function Backup() {
     <footer className="backup">
       <p>Your list is saved in this browser only. Clearing its data erases the list, so keep a backup.</p>
       <div className="row">
-        <button className="ghost" onClick={download}>Save a backup</button>
-        <label className="ghost file">Restore a backup<input type="file" accept="application/json,.json" onChange={(e) => void choose(e)} /></label>
+        <button className="link" onClick={download}>Save a backup</button>
+        <label className="link file">Restore a backup<input type="file" accept="application/json,.json" onChange={(e) => void choose(e)} /></label>
       </div>
       {pending && (
         <Dialog title="Restore this backup?" onClose={() => setPending(null)}>

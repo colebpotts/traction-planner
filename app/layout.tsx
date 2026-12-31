@@ -1,5 +1,8 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource/old-standard-tt/400.css";
+import "@fontsource/old-standard-tt/400-italic.css";
+import "@fontsource/old-standard-tt/700.css";
+import "@fontsource/unifrakturcook/latin-700.css";
 import "./globals.css";
 import { AppProvider } from "@/components/AppProvider";
 import { Shell } from "@/components/Shell";
@@ -10,7 +13,10 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Traction", statusBarStyle: "default" },
 };
 
-export const viewport: Viewport = { themeColor: "#0F5C4D", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#efede5" },
+    { media: "(prefers-color-scheme: dark)", color: "#171613" },
+  ], width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

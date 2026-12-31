@@ -1,13 +1,9 @@
 export type Energy = "low" | "normal" | "sharp";
 export type Outcome = "done" | "more" | "not_today";
 
-export const COLORS = ["pine", "sky", "plum", "coral", "gold", "slate"] as const;
-export type Color = (typeof COLORS)[number];
-
 export interface Bucket {
   id: string;
   name: string;
-  color: Color;
   goal: string;
   position: number;
 }
@@ -26,6 +22,8 @@ export interface Item {
   /** The day you intend to do it. The app may move this one. */
   planned_on: string | null;
   times_moved: number;
+  /** Started but not finished: the middle column of the board. */
+  doing?: boolean;
   done_at: string | null;
   touched_at: string;
   created_at: string;

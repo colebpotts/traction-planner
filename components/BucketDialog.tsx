@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { COLORS, type Bucket } from "@/lib/types";
+import type { Bucket } from "@/lib/types";
 import { useApp } from "./AppProvider";
 import { Dialog } from "./Dialog";
 
@@ -28,16 +28,10 @@ export function BucketDialog({ bucket, isNew, onClose }: { bucket: Bucket; isNew
       <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <label>Name<input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required maxLength={40} /></label>
         <label>What are you pushing towards here? (optional)<input value={draft.goal} onChange={(e) => setDraft({ ...draft, goal: e.target.value })} maxLength={200} placeholder="Lead my own project by summer" /></label>
-        <fieldset className="swatches">
-          <legend>Colour</legend>
-          {COLORS.map((c) => (
-            <label key={c} data-color={c}><input type="radio" name="color" checked={draft.color === c} onChange={() => setDraft({ ...draft, color: c })} aria-label={c} /></label>
-          ))}
-        </fieldset>
         {!isNew && buckets.length > 1 && (
           <div className="row">
-            <button type="button" className="ghost" disabled={at <= 0} onClick={() => swap(at - 1)}>Move earlier</button>
-            <button type="button" className="ghost" disabled={at === buckets.length - 1} onClick={() => swap(at + 1)}>Move later</button>
+            <button type="button" className="plain" disabled={at <= 0} onClick={() => swap(at - 1)}>Move earlier</button>
+            <button type="button" className="plain" disabled={at === buckets.length - 1} onClick={() => swap(at + 1)}>Move later</button>
           </div>
         )}
         <div className="row">
@@ -47,8 +41,8 @@ export function BucketDialog({ bucket, isNew, onClose }: { bucket: Bucket; isNew
         </div>
         {sure && (
           <div className="row" role="alert">
-            <span>{count === 1 ? "Its 1 item moves" : `Its ${count} items move`} to Unsorted.</span>
-            <button type="button" className="ghost" onClick={() => { onClose(); void removeBucket(bucket.id); }}>Delete bucket</button>
+            <span>{count === 1 ? "Its 1 item stays" : `Its ${count} items stay`} on the board without a bucket.</span>
+            <button type="button" className="plain" onClick={() => { onClose(); void removeBucket(bucket.id); }}>Delete bucket</button>
           </div>
         )}
       </form>

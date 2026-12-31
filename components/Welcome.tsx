@@ -18,18 +18,18 @@ export function Welcome() {
   };
 
   return (
-    <main className="field">
+    <main className="now welcome">
       <h1>Everything in one place, one easy thing to start</h1>
-      <p className="lede">Pick a few buckets for the parts of your life. You can change them any time.</p>
-      <div className="chips">
+      <p className="why">Pick a few buckets for the parts of your life. You can change them any time.</p>
+      <div className="picks">
         {[...IDEAS, ...names.filter((n) => !IDEAS.includes(n))].map((n) => (
           <button key={n} aria-pressed={has(n)} onClick={() => toggle(n)}>{n}</button>
         ))}
       </div>
-      <form className="typed" onSubmit={(e) => { e.preventDefault(); const n = own.trim(); if (n && slug(n) && !has(n)) setNames([...names, n]); setOwn(""); }}>
-        <label htmlFor="own">Your own</label>
-        <input id="own" className="wide" value={own} onChange={(e) => setOwn(e.target.value)} placeholder="Side business" maxLength={40} required />
-        <button className="ghost">Add bucket</button>
+      <form className="inline" onSubmit={(e) => { e.preventDefault(); const n = own.trim(); if (n && slug(n) && !has(n)) setNames([...names, n]); setOwn(""); }}>
+        <label htmlFor="own" className="hidden">Your own bucket</label>
+        <input id="own" value={own} onChange={(e) => setOwn(e.target.value)} placeholder="Your own, like Side business" maxLength={40} required />
+        <button className="plain">Add bucket</button>
       </form>
       <div className="row">
         <button className="go" disabled={!names.length} onClick={() => void open()}>Next: empty your head</button>
