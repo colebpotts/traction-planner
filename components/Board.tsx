@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { dayLabel, duration } from "@/lib/dates";
+import { parseLine, parseList } from "@/lib/parse";
 import { nextStep, rank } from "@/lib/pick";
 import { readBackup } from "@/lib/store";
 import { isQuestion, type Bucket, type Item, type Snapshot } from "@/lib/types";
@@ -65,9 +66,9 @@ export function Board() {
 
       <div className="columns">
         {buckets.map((b) => (
-          <Column key={b.id} name={b.name} goal={b.goal} items={rank(open.filter((i) => i.bucket_id === b.id), buckets, now)} onEdit={() => setEdit({ bucket: b, isNew: false })} onPick={choose} />
+          <Column key={b.id} id={b.id} name={b.name} goal={b.goal} items={rank(open.filter((i) => i.bucket_id === b.id), buckets, now)} onEdit={() => setEdit({ bucket: b, isNew: false })} onPick={choose} />
         ))}
-        {loose.length > 0 && <Column name="No bucket" goal="" items={rank(loose, buckets, now)} onPick={choose} />}
+        {loose.length > 0 && <Column id={null} name="No bucket" goal="" items={rank(loose, buckets, now)} onPick={choose} />}
       </div>
 
       {!picking && done.length > 0 && (
@@ -89,9 +90,32 @@ export function Board() {
   );
 }
 
-function Column({ name, goal, items, onEdit, onPick }: { name: string; goal: string; items: Item[]; onEdit?: () => void; onPick?: (item: Item) => void }) {
+function Column({ id, name, goal, items, onEdit, onPick }: { id: string | null; name: string; goal: string; items: Item[]; onEdit?: () => void; onPick?: (item: Item) => void }) {
+  const { now, addParsed } = useApp();
   const [all, setAll] = useState(false);
-  const rest = items.length - TOP;
+  const [adding, setAdding] = useState(false);
+  const [text, setText] = useState("");
+  /** What was here when adding began. Anything newer slides in, and is never tucked behind "more". */
+  const [before, setBefore] = useState<ReadonlySet<string> | null>(null);
+  const fresh = (i: Item) => before !== null && !before.has(i.id);
+  const short = items.filter((i, n) => n < TOP || fresh(i));
+  const rest = items.length - short.length;
+  const line = useRef<HTMLFormElement>(null);
+
+  // Keeps the typing line above the bar at the bottom, once a new row has slid in.
+  useEffect(() => {
+    if (!adding) return;
+    const t = setTimeout(() => line.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }), 290);
+    return () => clearTimeout(t);
+  }, [adding, items.length]);
+
+  /** Adds under this column and stays open for the next one. */
+  const add = async () => {
+    const parsed = parseLine(text, now);
+    if (!parsed.title) return;
+    setText("");
+    if (!(await addParsed([parsed], id))) setText(text);
+  };
   return (
     <section className="column" aria-label={name}>
       <div className="top">
@@ -100,16 +124,43 @@ function Column({ name, goal, items, onEdit, onPick }: { name: string; goal: str
       </div>
       {goal && <p className="goal">{goal}</p>}
       {items.length ? (
-        <ul>{(all ? items : items.slice(0, TOP)).map((i) => <Row key={i.id} item={i} onPick={onPick} />)}</ul>
+        <ul>{(all ? items : short).map((i) => <Row key={i.id} item={i} fresh={fresh(i)} onPick={onPick} />)}</ul>
       ) : (
-        <p className="goal">Nothing here yet.</p>
+        !adding && <p className="goal">Nothing here yet.</p>
       )}
       {rest > 0 && <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `${rest} more`}</button>}
+      {adding && !onPick && (
+        <form ref={line} className="newrow" onSubmit={(e) => { e.preventDefault(); void add(); }}>
+          <i aria-hidden="true" />
+          <input
+            aria-label={`New item in ${name}`}
+            placeholder="New item"
+            enterKeyHint="done"
+            autoFocus
+            maxLength={500}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              setText("");
+              setAdding(false);
+            }}
+            onBlur={() => { void add(); setAdding(false); }}
+            onPaste={(e) => {
+              const lines = parseList(e.clipboardData.getData("text"), now);
+              if (lines.length < 2) return;
+              e.preventDefault();
+              void addParsed(lines, id);
+            }}
+          />
+        </form>
+      )}
+      {!adding && !onPick && <button className="add" aria-label={`Add item to ${name}`} onClick={() => { setBefore(new Set(items.map((i) => i.id))); setAdding(true); }}><span aria-hidden="true">+</span>Add item</button>}
     </section>
   );
 }
 
-function Row({ item, onPick }: { item: Item; onPick?: (item: Item) => void }) {
+function Row({ item, fresh, onPick }: { item: Item; fresh: boolean; onPick?: (item: Item) => void }) {
   const { items, now, setDone, setEditing } = useApp();
   const next = nextStep(items, item);
   const facts = [
@@ -119,7 +170,7 @@ function Row({ item, onPick }: { item: Item; onPick?: (item: Item) => void }) {
     item.planned_on && item.planned_on >= now && `Planned ${dayLabel(item.planned_on, now)}`,
   ].filter(Boolean) as string[];
   return (
-    <li>
+    <li data-fresh={fresh || undefined}>
       {!onPick && <button className="tick" aria-label={`Mark done: ${item.title}`} onClick={() => void setDone(item, true)}><i /></button>}
       <button className="open" onClick={() => (onPick ? onPick(item) : setEditing(item.id))}>
         <span>{item.title}</span>

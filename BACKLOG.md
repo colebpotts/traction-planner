@@ -15,6 +15,7 @@ The number to watch is sessions started per week.
 - [x] Buckets: add, rename, reorder, delete, optional goal
 - [x] Board: one column per bucket with its items underneath
 - [x] Simple modern look, in light and dark
+- [x] Add item under each column on the board
 - [x] Add box on every screen, and paste a whole list at once
 - [x] Weekly win line: "6 done, 3 h on Career"
 - [x] Backup and restore to a file
