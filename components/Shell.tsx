@@ -17,14 +17,12 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="app">
       <header>
-        <Link href="/" className="nameplate">Traction</Link>
-        <div className="dateline">
-          <time dateTime={now || undefined}>{date}</time>
-          <nav aria-label="Main">
-            <Link href="/" aria-current={path === "/" ? "page" : undefined}>Now</Link>
-            <Link href="/board" aria-current={path === "/board" ? "page" : undefined}>My board</Link>
-          </nav>
-        </div>
+        <Link href="/" className="mark">Traction</Link>
+        <time dateTime={now || undefined}>{date}</time>
+        <nav aria-label="Main">
+          <Link href="/" aria-current={path === "/" ? "page" : undefined}>Now</Link>
+          <Link href="/board" aria-current={path === "/board" ? "page" : undefined}>My board</Link>
+        </nav>
       </header>
       {children}
       {buckets.length > 0 && <AddBar />}

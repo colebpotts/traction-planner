@@ -57,7 +57,7 @@ export function Home() {
   };
   const step = async (parent: Item, title: string, m: number) => {
     const child = newItem({ title, minutes: m, bucket_id: parent.bucket_id, parent_id: parent.parent_id ?? parent.id });
-    if (await putItems([child])) await begin(child, m, energy);
+    if (await putItems([child])) begin(child, m, energy);
   };
 
   const found = minutes ? pick({ items, buckets, minutes, bucketId: bucket?.id ?? null, energy, now, skip }) : null;
@@ -116,6 +116,7 @@ export function Home() {
         <article aria-live="polite">
           {found.kind === "none" ? (
             <>
+              <p className="label">{bucket?.name ?? "Every bucket"}</p>
               <h2>{found.why === "empty" ? `Nothing to do in ${bucket ? bucket.name : "your buckets"} yet` : "That's everything that's ready"}</h2>
               <div className="row">
                 {found.why === "seen-all" && <button className="plain" onClick={() => setSkip(new Set())}>Go through them again</button>}
@@ -128,9 +129,10 @@ export function Home() {
               key={found.item.id + found.kind}
               item={found.item}
               parent={items.find((i) => i.id === found.item.parent_id)}
+              bucket={buckets.find((b) => b.id === found.item.bucket_id)?.name ?? "No bucket"}
               minutes={minutes}
               reason={found.kind === "item" ? found.reason : null}
-              onStart={() => void begin(found.item, minutes, energy)}
+              onStart={() => begin(found.item, minutes, energy)}
               onStep={(title) => void step(found.item, title, minutes)}
               onAnother={() => setSkip(new Set([...skip, found.item.id]))}
               extra={found.kind === "slice" ? everywhere : null}
@@ -151,6 +153,7 @@ export function Home() {
 function Suggestion(props: {
   item: Item;
   parent?: Item;
+  bucket: string;
   minutes: number;
   reason: string | null;
   onStart: () => void;
@@ -158,11 +161,12 @@ function Suggestion(props: {
   onAnother: () => void;
   extra: ReactNode;
 }) {
-  const { item, parent, minutes, reason } = props;
+  const { item, parent, bucket, minutes, reason } = props;
   const [small, setSmall] = useState(!reason);
   const [title, setTitle] = useState("");
   return (
     <>
+      <p className="label">{bucket}</p>
       <h2>{item.title}</h2>
       <p className="why">
         {reason ?? `Nothing here fits ${duration(minutes)}, so take a small piece of this one.`}

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { dayLabel, duration, weekStart } from "@/lib/dates";
 import { parseDay, parseLine, parseList } from "@/lib/parse";
 import { lightestDay, pick, rank, workable } from "@/lib/pick";
-import { moveTo, stageOf } from "@/lib/stage";
 import { readBackup, withoutBucket, withoutItem } from "@/lib/store";
 import type { Bucket, Item } from "@/lib/types";
 import { weekSummary } from "@/lib/week";
@@ -68,13 +67,6 @@ describe("picking one thing", () => {
     const big = item({ done_at: at });
     expect(workable([big, item({ parent_id: big.id })])).toEqual([]);
   });
-  it("comes back to what's in Doing, unless something is due", () => {
-    const big = item({ title: "Big", doing: true });
-    const step = item({ title: "Step", parent_id: big.id, minutes: 10 });
-    const other = item({ title: "Other", minutes: 20 });
-    expect(ask([other, big, step])).toMatchObject({ item: { title: "Step" }, reason: "You've already started this one." });
-    expect(ask([other, big, step, item({ title: "Late", due_on: "2026-12-29" })])).toMatchObject({ item: { title: "Late" } });
-  });
   it("only offers a slice when nothing fits", () => {
     const big = item({ minutes: 120 });
     expect(ask([big])).toMatchObject({ kind: "slice", item: { id: big.id } });
@@ -100,17 +92,6 @@ describe("picking one thing", () => {
     const q = item({ title: "Why?", due_on: "2026-12-30" });
     expect(rank([q, item({ title: "Do" })], [bucket("a")], NOW).map((i) => i.title)).toEqual(["Do", "Why?"]);
     expect(lightestDay([item({ planned_on: "2026-12-31", minutes: 30 })], NOW)).toBe("2027-01-01");
-  });
-});
-
-describe("board columns", () => {
-  it("moves an item between columns and back", () => {
-    const i = item({});
-    expect(stageOf(i)).toBe("todo");
-    expect(stageOf(moveTo(i, "doing"))).toBe("doing");
-    const done = moveTo(moveTo(i, "doing"), "done", at);
-    expect(done).toMatchObject({ done_at: at, doing: false });
-    expect(stageOf(moveTo(done, "todo"))).toBe("todo");
   });
 });
 

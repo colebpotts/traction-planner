@@ -1,8 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource/old-standard-tt/400.css";
-import "@fontsource/old-standard-tt/400-italic.css";
-import "@fontsource/old-standard-tt/700.css";
-import "@fontsource/unifrakturcook/latin-700.css";
+import "@fontsource-variable/inter-tight";
+import "@fontsource-variable/geist-mono";
 import "./globals.css";
 import { AppProvider } from "@/components/AppProvider";
 import { Shell } from "@/components/Shell";
@@ -14,8 +12,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = { themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#efede5" },
-    { media: "(prefers-color-scheme: dark)", color: "#171613" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f1ed" },
+    { media: "(prefers-color-scheme: dark)", color: "#121211" },
   ], width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

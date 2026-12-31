@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { today } from "@/lib/dates";
 import { slug, type Parsed } from "@/lib/parse";
 import { browserStore, STORAGE_KEY, withoutBucket, withoutItem, type Store } from "@/lib/store";
-import { moveTo, type Stage } from "@/lib/stage";
 import type { Bucket, Energy, Item, Outcome, Snapshot } from "@/lib/types";
 
 export interface Active {
@@ -12,8 +11,6 @@ export interface Active {
   minutes: number;
   energy: Energy | null;
   startedAt: string;
-  /** Whether it was in Doing before, so stopping can put it back. */
-  wasDoing: boolean;
 }
 interface Toast {
   text: string;
@@ -30,7 +27,7 @@ export const newItem = (over: Partial<Item> & { title: string }): Item => {
   const at = new Date().toISOString();
   return {
     id: crypto.randomUUID(), bucket_id: null, parent_id: null, notes: "", minutes: null, energy: null,
-    due_on: null, planned_on: null, times_moved: 0, doing: false, done_at: null, touched_at: at, created_at: at, ...over,
+    due_on: null, planned_on: null, times_moved: 0, done_at: null, touched_at: at, created_at: at, ...over,
   };
 };
 
@@ -165,25 +162,14 @@ function useAppState() {
       return (await putItems(next)) ? next : null;
     },
 
-    async move(item: Item, stage: Stage) {
-      if (!(await putItems([moveTo(item, stage)]))) return;
-      const text = { todo: "Moved to To do", doing: "Moved to Doing", done: "Done" }[stage];
-      say(text, { label: "Undo", run: () => void putItems([item]) });
+    async setDone(item: Item, done: boolean) {
+      const at = new Date().toISOString();
+      const saved = await putItems([{ ...item, done_at: done ? at : null, touched_at: at }]);
+      if (saved) say(done ? "Done" : "Back on your board", { label: "Undo", run: () => void putItems([item]) });
     },
 
-    /** Starts a session and puts the item, or the bigger item it belongs to, in Doing. */
-    async begin(item: Item, minutes: number, energy: Energy | null) {
-      const root = items.find((i) => i.id === item.parent_id) ?? item;
-      setActive({ itemId: item.id, minutes, energy, startedAt: new Date().toISOString(), wasDoing: Boolean(root.doing) });
-      if (!root.doing) await putItems([moveTo(root, "doing")]);
-    },
-
-    /** Ends a session as if it never happened. */
-    async stop(item: Item) {
-      const root = items.find((i) => i.id === item.parent_id) ?? item;
-      if (active && !active.wasDoing) await putItems([{ ...root, doing: false }]);
-      setActive(null);
-    },
+    begin: (item: Item, minutes: number, energy: Energy | null) =>
+      setActive({ itemId: item.id, minutes, energy, startedAt: new Date().toISOString() }),
 
     async removeItem(item: Item) {
       const gone = items.filter((i) => i.id === item.id || i.parent_id === item.id);

@@ -44,7 +44,7 @@ function score(item: Item, bucket: Bucket | undefined, now: string, energy: Ener
   return s;
 }
 
-/** Most important first, with open questions last. Used for the board's top three. */
+/** Most important first, with open questions last. Used for the order on the board. */
 export function rank(items: Item[], buckets: Bucket[], now: string) {
   const by = new Map(buckets.map((b) => [b.id, b]));
   const key = (i: Item) => score(i, by.get(i.bucket_id ?? ""), now, null);
@@ -54,14 +54,13 @@ export function rank(items: Item[], buckets: Bucket[], now: string) {
   );
 }
 
-function reasonFor(item: Item, bucket: Bucket | undefined, input: PickInput, started: boolean) {
+function reasonFor(item: Item, bucket: Bucket | undefined, input: PickInput) {
   const { now, minutes, energy } = input;
   if (item.due_on) {
     const d = daysBetween(now, item.due_on);
     if (d < 0) return `It was due ${dayLabel(item.due_on, now)}.`;
     if (d <= 7) return `It's due ${dayLabel(item.due_on, now)}.`;
   }
-  if (started) return "You've already started this one.";
   if (item.planned_on === now) return "You planned it for today.";
   if (bucket?.goal) return `It moves you towards “${bucket.goal}”.`;
   if (!item.minutes) return `It has no time set, so give it ${duration(minutes)} and see how far you get.`;
@@ -73,8 +72,6 @@ function reasonFor(item: Item, bucket: Bucket | undefined, input: PickInput, sta
 export function pick(input: PickInput): Pick {
   const { items, buckets, minutes, bucketId, energy, now, skip } = input;
   const by = new Map(buckets.map((b) => [b.id, b]));
-  const doing = new Set(items.filter((i) => i.doing).map((i) => i.id));
-  const started = (i: Item) => doing.has(i.id) || doing.has(i.parent_id ?? "");
   const inBucket = workable(items).filter((i) => !bucketId || i.bucket_id === bucketId);
   if (!inBucket.length) return { kind: "none", why: "empty" };
 
@@ -87,15 +84,14 @@ export function pick(input: PickInput): Pick {
 
   const best = (list: Item[]) =>
     [...list].sort((a, b) => {
-      // Finishing something beats starting something else.
-      const total = (i: Item) => score(i, by.get(i.bucket_id ?? ""), now, energy, minutes) + (started(i) ? 35 : 0);
+      const total = (i: Item) => score(i, by.get(i.bucket_id ?? ""), now, energy, minutes);
       return total(b) - total(a) || a.created_at.localeCompare(b.created_at);
     })[0];
 
   const fits = pool.filter((i) => !i.minutes || i.minutes <= minutes);
   if (fits.length) {
     const item = best(fits);
-    return { kind: "item", item, reason: reasonFor(item, by.get(item.bucket_id ?? ""), input, started(item)) };
+    return { kind: "item", item, reason: reasonFor(item, by.get(item.bucket_id ?? ""), input) };
   }
   return { kind: "slice", item: best(pool) };
 }

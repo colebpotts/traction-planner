@@ -22,8 +22,6 @@ export interface Item {
   /** The day you intend to do it. The app may move this one. */
   planned_on: string | null;
   times_moved: number;
-  /** Started but not finished: the middle column of the board. */
-  doing?: boolean;
   done_at: string | null;
   touched_at: string;
   created_at: string;

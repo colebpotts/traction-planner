@@ -12,8 +12,8 @@ The number to watch is sessions started per week.
 - [x] Session with a quiet timer that ends in Done, More to do, or Not today
 - [x] "Use the 8 min left" when you finish early
 - [x] Buckets: add, rename, reorder, delete, optional goal
-- [x] Kanban board: To do, Doing and Done, drag with mouse or finger, filter by bucket
-- [x] Old newspaper look, in light and dark
+- [x] Board: one column per bucket with its items underneath
+- [x] Simple modern look, in light and dark
 - [x] Add box on every screen, and paste a whole list at once
 - [x] Weekly win line: "6 done, 3 h on Career"
 - [x] Backup and restore to a file

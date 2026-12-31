@@ -6,9 +6,10 @@ getting started feel simple.
 ## Decisions (2026-12-30)
 - **One suggestion at a time.** Not a plan, and not a list of choices.
 - **Two taps to start.** One for the time, one for Start.
-- **Never show everything at once.** Each board column shows five items until you ask for more.
-- **The board is a kanban.** To do, Doing and Done, with buckets as a filter. Starting a session moves an item
-  to Doing. Drag cards with a mouse, or hold one with a finger.
+- **The board is an overview.** Each bucket is a column with its items underneath. There are no status columns
+  like To do, Doing and Done. That was tried and turned down.
+- **Never show everything at once.** Each column shows five items until you ask for more. Finished items are
+  tucked away at the bottom.
 - **No guilt.** No streaks, red overdue counts or big number badges. Late items just get picked sooner.
 - **Two dates per item.** The due date is a real deadline and never moves by itself. The planned day is when
   you intend to do it, and the app may move it.
@@ -22,13 +23,14 @@ getting started feel simple.
 3. The session ends in one of three ways:
    - **Done:** it leaves the board. If time is left, you're offered something quick.
    - **More to do:** you name the next small step, which stays linked to the bigger item.
-   - **Not today:** it goes back to To do on the lightest day in the next week, and the move is counted.
+   - **Not today:** it moves to the lightest day in the next week, and the move is counted.
 
 ## How the pick works today
-Plain rules in `lib/pick.ts`. Deadlines weigh most, then items planned for today, items already in Doing,
-bucket goals, energy match and how well the item fills the time. An item with open steps is never picked itself, only its steps are.
+Plain rules in `lib/pick.ts`. Deadlines weigh most, then items planned for today, bucket goals, energy match
+and how well the item fills the time. An item with open steps is never picked itself, only its steps are.
 
 ## Look
-A simple old newspaper. One ink on plain paper, with rules and white space instead of colours, shadows or
-rounded boxes. The nameplate is UnifrakturCook and everything else is Old Standard. Solid ink marks the main
-action and the current choice. Dark mode swaps the paper and the ink.
+Simple and modern, taking its lead from latecheckout.agency: one plain sans (Inter Tight) in regular weight on
+a pale neutral, left-aligned, with lots of space. Size sets the hierarchy, not bold or colour. Sections start
+with one dark rule and rows are split by thin ones, with no cards. Small facts are in Geist Mono. Dark mode
+swaps the two tones. A solid green look and an old newspaper look were tried and turned down.

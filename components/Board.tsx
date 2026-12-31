@@ -1,10 +1,8 @@
 "use client";
 
-import { DndContext, DragOverlay, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from "@dnd-kit/core";
 import { useState, type ChangeEvent } from "react";
 import { dayLabel, duration } from "@/lib/dates";
 import { rank } from "@/lib/pick";
-import { STAGES, stageOf, type Stage } from "@/lib/stage";
 import { readBackup } from "@/lib/store";
 import { isQuestion, type Bucket, type Item, type Snapshot } from "@/lib/types";
 import { newBucket, useApp } from "./AppProvider";
@@ -13,22 +11,10 @@ import { Dialog } from "./Dialog";
 import { Welcome } from "./Welcome";
 
 const TOP = 5;
-const EMPTY: Record<Stage, string> = {
-  todo: "Nothing waiting.",
-  doing: "Drag something here, or press Start on Now.",
-  done: "Finished work lands here.",
-};
 
 export function Board() {
-  const { status, buckets, items, now, setDump, move } = useApp();
-  const [filter, setFilter] = useState("all");
+  const { status, buckets, items, now, setDump, setDone } = useApp();
   const [edit, setEdit] = useState<{ bucket: Bucket; isNew: boolean } | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  // On a phone, a short hold picks a card up, so swiping still scrolls.
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
-  );
 
   if (status !== "ready")
     return (
@@ -38,110 +24,85 @@ export function Board() {
     );
   if (!buckets.length) return <Welcome />;
 
+  const open = items.filter((i) => !i.done_at && !i.parent_id);
   const known = new Set(buckets.map((b) => b.id));
-  const roots = items.filter((i) => !i.parent_id);
-  const loose = roots.some((i) => !known.has(i.bucket_id ?? ""));
-  const bucket = buckets.find((b) => b.id === filter);
-  const view = bucket || (filter === "none" && loose) ? filter : "all";
-  const shown = roots.filter((i) => view === "all" || (view === "none" ? !known.has(i.bucket_id ?? "") : i.bucket_id === view));
-  const held = items.find((i) => i.id === dragging);
-
-  const inStage = (stage: Stage) => {
-    const list = shown.filter((i) => stageOf(i) === stage);
-    return stage === "done" ? list.sort((a, b) => b.done_at!.localeCompare(a.done_at!)) : rank(list, buckets, now);
-  };
+  const loose = open.filter((i) => !known.has(i.bucket_id ?? ""));
+  const finished = items.filter((i) => i.done_at).sort((a, b) => b.done_at!.localeCompare(a.done_at!)).slice(0, 20);
 
   return (
     <main className="board">
-      <h1 className="hidden">My board</h1>
-      <div className="filters">
-        <div className="sections" role="group" aria-label="Show">
-          {[{ id: "all", name: "Everything" }, ...buckets, ...(loose ? [{ id: "none", name: "No bucket" }] : [])].map((b) => (
-            <button key={b.id} aria-pressed={view === b.id} onClick={() => setFilter(b.id)}>{b.name}</button>
-          ))}
-        </div>
-        <div className="tools">
-          {bucket?.goal && <p><i>{bucket.goal}</i></p>}
-          {bucket && <button className="link" onClick={() => setEdit({ bucket, isNew: false })}>Edit {bucket.name}</button>}
-          <button className="link" onClick={() => setEdit({ bucket: newBucket("", buckets.length), isNew: true })}>New bucket</button>
+      <div className="head">
+        <h1>My board</h1>
+        <div className="row">
           <button className="link" onClick={() => setDump("")}>Paste a list</button>
+          <button className="link" onClick={() => setEdit({ bucket: newBucket("", buckets.length), isNew: true })}>New bucket</button>
         </div>
       </div>
 
-      <DndContext
-        id="board"
-        sensors={sensors}
-        onDragStart={(e) => setDragging(String(e.active.id))}
-        onDragCancel={() => setDragging(null)}
-        onDragEnd={(e) => {
-          setDragging(null);
-          const item = items.find((i) => i.id === e.active.id);
-          const stage = e.over?.id as Stage | undefined;
-          if (item && stage && stageOf(item) !== stage) void move(item, stage);
-        }}
-      >
-        <div className="kanban" data-dragging={Boolean(dragging)}>
-          {STAGES.map((s) => (
-            <Column key={s.id + view} stage={s.id} name={s.name} items={inStage(s.id)} showBucket={view === "all"} />
-          ))}
-        </div>
-        <DragOverlay dropAnimation={null}>{held && <div className="card held"><Face item={held} showBucket={view === "all"} /></div>}</DragOverlay>
-      </DndContext>
+      <div className="columns">
+        {buckets.map((b) => (
+          <Column key={b.id} name={b.name} goal={b.goal} items={rank(open.filter((i) => i.bucket_id === b.id), buckets, now)} onEdit={() => setEdit({ bucket: b, isNew: false })} />
+        ))}
+        {loose.length > 0 && <Column name="No bucket" goal="" items={rank(loose, buckets, now)} />}
+      </div>
 
+      {finished.length > 0 && (
+        <details>
+          <summary className="label">Finished</summary>
+          <ul>
+            {finished.map((i) => (
+              <li key={i.id}>
+                <span>{i.title}</span>
+                <button className="link" onClick={() => void setDone(i, false)}>Put back</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <Backup />
       {edit && <BucketDialog key={edit.bucket.id} {...edit} onClose={() => setEdit(null)} />}
     </main>
   );
 }
 
-function Column({ stage, name, items, showBucket }: { stage: Stage; name: string; items: Item[]; showBucket: boolean }) {
-  const { setNodeRef, isOver } = useDroppable({ id: stage });
+function Column({ name, goal, items, onEdit }: { name: string; goal: string; items: Item[]; onEdit?: () => void }) {
   const [all, setAll] = useState(false);
   const rest = items.length - TOP;
   return (
-    <section ref={setNodeRef} className="column" data-over={isOver} aria-label={name}>
-      <h2>{name}</h2>
+    <section className="column" aria-label={name}>
+      <div className="top">
+        <h2>{name}</h2>
+        {onEdit && <button aria-label={`Edit ${name}`} onClick={onEdit}>Edit</button>}
+      </div>
+      {goal && <p className="goal">{goal}</p>}
       {items.length ? (
-        <ul>{(all ? items : items.slice(0, TOP)).map((i) => <Card key={i.id} item={i} showBucket={showBucket} />)}</ul>
+        <ul>{(all ? items : items.slice(0, TOP)).map((i) => <Row key={i.id} item={i} />)}</ul>
       ) : (
-        <p className="empty">{EMPTY[stage]}</p>
+        <p className="goal">Nothing here yet.</p>
       )}
-      {rest > 0 && <button className="link" aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${TOP}` : `${rest} more`}</button>}
+      {rest > 0 && <button className="more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer" : `${rest} more`}</button>}
     </section>
   );
 }
 
-function Card({ item, showBucket }: { item: Item; showBucket: boolean }) {
-  const { move, setEditing } = useApp();
-  const { setNodeRef, listeners, isDragging } = useDraggable({ id: item.id });
-  return (
-    <li ref={setNodeRef} className="card" data-moving={isDragging} {...listeners}>
-      <button className="tick" role="checkbox" aria-checked={Boolean(item.done_at)} aria-label={`Done: ${item.title}`} onClick={() => void move(item, item.done_at ? "todo" : "done")}><i /></button>
-      <button className="open" onClick={() => setEditing(item.id)}><Face item={item} showBucket={showBucket} /></button>
-    </li>
-  );
-}
-
-function Face({ item, showBucket }: { item: Item; showBucket: boolean }) {
-  const { items, buckets, now } = useApp();
-  const bucket = buckets.find((b) => b.id === item.bucket_id)?.name;
+function Row({ item }: { item: Item }) {
+  const { items, now, setDone, setEditing } = useApp();
   const next = items.filter((i) => i.parent_id === item.id && !i.done_at).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-  const facts = item.done_at
-    ? [showBucket && bucket]
-    : [
-        showBucket && bucket,
-        isQuestion(item) && "open question",
-        item.minutes && duration(item.minutes),
-        item.due_on && `${item.due_on < now ? "was due" : "due"} ${dayLabel(item.due_on, now)}`,
-        item.planned_on && item.planned_on >= now && `planned ${dayLabel(item.planned_on, now)}`,
-      ];
-  const line = facts.filter(Boolean).join(", ");
+  const facts = [
+    isQuestion(item) && "Open question",
+    item.minutes && duration(item.minutes),
+    item.due_on && `${item.due_on < now ? "Was due" : "Due"} ${dayLabel(item.due_on, now)}`,
+    item.planned_on && item.planned_on >= now && `Planned ${dayLabel(item.planned_on, now)}`,
+  ].filter(Boolean) as string[];
   return (
-    <>
-      <b>{item.title}</b>
-      {next && !item.done_at && <span>Next: {next.title}</span>}
-      {line && <small>{line}</small>}
-    </>
+    <li>
+      <button className="tick" aria-label={`Mark done: ${item.title}`} onClick={() => void setDone(item, true)}><i /></button>
+      <button className="open" onClick={() => setEditing(item.id)}>
+        <span>{item.title}</span>
+        {next && <small>Next: {next.title}</small>}
+        {facts.length > 0 && <small className="facts">{facts.map((f) => <em key={f}>{f}</em>)}</small>}
+      </button>
+    </li>
   );
 }
 

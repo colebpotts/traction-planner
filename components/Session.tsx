@@ -3,12 +3,11 @@
 import { useEffect, useState } from "react";
 import { dayLabel } from "@/lib/dates";
 import { lightestDay } from "@/lib/pick";
-import { moveTo } from "@/lib/stage";
 import type { Item } from "@/lib/types";
 import { newItem, useApp, type Active } from "./AppProvider";
 
 export function Session({ active, item, onEnd }: { active: Active; item: Item; onEnd: (text: string | null, left: number) => void }) {
-  const { items, now, finish, putItems, stop, say } = useApp();
+  const { items, now, finish, putItems, setActive, say } = useApp();
   const [clock, setClock] = useState(() => Date.now());
   const [more, setMore] = useState(false);
   const [next, setNext] = useState("");
@@ -24,7 +23,8 @@ export function Session({ active, item, onEnd }: { active: Active; item: Item; o
 
   const done = async () => {
     const mins = await finish("done", item);
-    await putItems([moveTo(item, "done")]);
+    const at = new Date().toISOString();
+    await putItems([{ ...item, done_at: at, touched_at: at }]);
     onEnd(`Done: ${item.title}`, mins);
   };
   const keep = async (title: string) => {
@@ -41,10 +41,9 @@ export function Session({ active, item, onEnd }: { active: Active; item: Item; o
   const later = async () => {
     const day = lightestDay(items, now);
     await finish("not_today", item);
-    const moved = { ...moveTo(item, "todo"), planned_on: day, times_moved: item.times_moved + 1 };
-    await putItems(parent ? [moved, { ...parent, doing: false }] : [moved]);
+    await putItems([{ ...item, planned_on: day, times_moved: item.times_moved + 1, touched_at: new Date().toISOString() }]);
     onEnd(null, 0);
-    say(`Moved to ${dayLabel(day, now)}`, { label: "Undo", run: () => void putItems(parent ? [item, parent] : [item]) });
+    say(`Moved to ${dayLabel(day, now)}`, { label: "Undo", run: () => void putItems([item]) });
   };
 
   return (
@@ -52,7 +51,7 @@ export function Session({ active, item, onEnd }: { active: Active; item: Item; o
       <div className="progress" aria-hidden="true"><div style={{ width: `${Math.min(1, spent / active.minutes) * 100}%` }} /></div>
       <p className="clock">{left > 1 ? `${left} min left` : left === 1 ? "Last minute" : "Time's up. Keep going if it's flowing."}</p>
       <h1>{item.title}</h1>
-      {parent && <p className="why"><i>From “{parent.title}”</i></p>}
+      {parent && <p className="why">From “{parent.title}”</p>}
       {(item.notes || parent?.notes) && <p className="notes">{item.notes || parent?.notes}</p>}
       {more ? (
         <form className="step" onSubmit={(e) => { e.preventDefault(); void keep(next.trim()); }}>
@@ -70,7 +69,7 @@ export function Session({ active, item, onEnd }: { active: Active; item: Item; o
             <button className="plain" onClick={() => setMore(true)}>More to do</button>
             <button className="plain" onClick={() => void later()}>Not today</button>
           </div>
-          <button className="link" onClick={async () => { await stop(item); onEnd(null, 0); }}>Stop without saving</button>
+          <button className="link" onClick={() => { setActive(null); onEnd(null, 0); }}>Stop without saving</button>
         </>
       )}
     </main>
