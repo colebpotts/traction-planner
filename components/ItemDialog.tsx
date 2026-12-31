@@ -1,14 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { nextStep } from "@/lib/pick";
 import type { Energy, Item } from "@/lib/types";
 import { newItem, useApp } from "./AppProvider";
 import { Dialog } from "./Dialog";
 
 export function ItemDialog({ item, onClose }: { item: Item; onClose: () => void }) {
-  const { buckets, items, putItems, removeItem, setDone, begin } = useApp();
-  const router = useRouter();
+  const { buckets, items, putItems, removeItem, setDone, setStarting } = useApp();
   const [draft, setDraft] = useState(item);
   const [step, setStep] = useState("");
   const set = (over: Partial<Item>) => setDraft((d) => ({ ...d, ...over }));
@@ -79,12 +78,11 @@ export function ItemDialog({ item, onClose }: { item: Item; onClose: () => void 
           onClick={async () => {
             const saved = await save();
             if (!saved) return;
-            begin(saved, draft.minutes ?? 20, null);
             onClose();
-            router.push("/");
+            setStarting({ id: (nextStep(items, saved) ?? saved).id, preset: null });
           }}
         >
-          Start now
+          Get started
         </button>
         <button className="link end" onClick={() => { onClose(); void removeItem(item); }}>Delete</button>
       </div>

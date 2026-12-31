@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, duration, weekStart } from "@/lib/dates";
+import { clockFace, dayLabel, duration, weekStart } from "@/lib/dates";
 import { parseDay, parseLine, parseList } from "@/lib/parse";
-import { lightestDay, pick, rank, workable } from "@/lib/pick";
+import { lightestDay, nextStep, pick, rank, workable } from "@/lib/pick";
 import { readBackup, withoutBucket, withoutItem } from "@/lib/store";
 import type { Bucket, Item } from "@/lib/types";
 import { weekSummary } from "@/lib/week";
@@ -23,6 +23,9 @@ describe("dates", () => {
     expect(dayLabel("2027-01-01", NOW)).toBe("Friday");
     expect(weekStart(NOW)).toBe("2026-12-28");
     expect(duration(180)).toBe("3 h");
+  });
+  it("counts down, then shows how far over you are", () => {
+    expect([1200, 65.2, 0.4, 0, -0.5, -30, -65].map(clockFace)).toEqual(["20:00", "1:06", "0:01", "0:00", "0:00", "+0:30", "+1:05"]);
   });
   it("reads days, always looking ahead", () => {
     expect(parseDay("friday", NOW)).toBe("2027-01-01");
@@ -66,6 +69,12 @@ describe("picking one thing", () => {
   it("leaves out the steps of something already finished", () => {
     const big = item({ done_at: at });
     expect(workable([big, item({ parent_id: big.id })])).toEqual([]);
+  });
+  it("finds the next open step", () => {
+    const big = item({});
+    const [a, b] = [item({ parent_id: big.id, done_at: at }), item({ parent_id: big.id })];
+    expect(nextStep([big, a, b, item({ parent_id: big.id })], big)?.id).toBe(b.id);
+    expect(nextStep([big, a], big)).toBeUndefined();
   });
   it("only offers a slice when nothing fits", () => {
     const big = item({ minutes: 120 });

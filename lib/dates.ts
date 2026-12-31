@@ -44,3 +44,10 @@ export function duration(minutes: number) {
   const m = minutes % 60;
   return m ? `${h} h ${m} min` : `${h} h`;
 }
+
+/** Seconds left as "12:05", and "+0:30" once time has run out. */
+export function clockFace(secondsLeft: number) {
+  const s = Math.ceil(secondsLeft);
+  const n = Math.abs(s);
+  return `${s < 0 ? "+" : ""}${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+}

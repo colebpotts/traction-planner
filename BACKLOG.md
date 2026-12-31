@@ -9,7 +9,8 @@ The number to watch is sessions started per week.
 - [x] Home: "How long have you got?", with optional bucket and energy
 - [x] One suggestion at a time, with a reason, then Start or Another
 - [x] When nothing fits, name a small first step, or look in every bucket
-- [x] Session with a quiet timer that ends in Done, More to do, or Not today
+- [x] Full-screen timer: only the time, the task, Done and an X
+- [x] Get started on the board: pick a task, then set a timer
 - [x] "Use the 8 min left" when you finish early
 - [x] Buckets: add, rename, reorder, delete, optional goal
 - [x] Board: one column per bucket with its items underneath

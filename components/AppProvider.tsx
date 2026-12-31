@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { today } from "@/lib/dates";
+import { duration, today } from "@/lib/dates";
 import { slug, type Parsed } from "@/lib/parse";
 import { browserStore, STORAGE_KEY, withoutBucket, withoutItem, type Store } from "@/lib/store";
-import type { Bucket, Energy, Item, Outcome, Snapshot } from "@/lib/types";
+import type { Bucket, Energy, Item, Session, Snapshot } from "@/lib/types";
 
 export interface Active {
   itemId: string;
@@ -44,6 +44,10 @@ function useAppState() {
   const [now, setNow] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [dump, setDump] = useState<string | null>(null);
+  /** The task waiting for a time before its timer starts. */
+  const [starting, setStarting] = useState<{ id: string; preset: number | null } | null>(null);
+  /** What was just finished, and how much of its time was left over. */
+  const [finished, setFinished] = useState<{ title: string; left: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const say = useCallback((text: string, action?: Toast["action"]) => {
@@ -136,7 +140,7 @@ function useAppState() {
 
   return {
     status, buckets, items, sessions, now, active, toast, editing, dump,
-    say, hush, setEditing, setDump, setActive, putItems, putBuckets,
+    starting, finished, say, hush, setEditing, setDump, setStarting, setFinished, putItems, putBuckets,
 
     /** Adds parsed lines, making any bucket that a line names and doesn't exist yet. */
     async addParsed(parsed: Parsed[], fallback: string | null) {
@@ -168,8 +172,12 @@ function useAppState() {
       if (saved) say(done ? "Done" : "Back on your board", { label: "Undo", run: () => void putItems([item]) });
     },
 
-    begin: (item: Item, minutes: number, energy: Energy | null) =>
-      setActive({ itemId: item.id, minutes, energy, startedAt: new Date().toISOString() }),
+    begin(item: Item, minutes: number, energy: Energy | null) {
+      setStarting(null);
+      setFinished(null);
+      hush();
+      setActive({ itemId: item.id, minutes, energy, startedAt: new Date().toISOString() });
+    },
 
     async removeItem(item: Item) {
       const gone = items.filter((i) => i.id === item.id || i.parent_id === item.id);
@@ -180,19 +188,25 @@ function useAppState() {
 
     removeBucket: (id: string) => commit((s) => withoutBucket(s, id), (st) => st.deleteBucket(id)),
 
-    async finish(outcome: Outcome, item: Item) {
-      if (!active) return 0;
+    /** Leaves the timer. Closing it keeps the item, and still counts the time. */
+    async end(item: Item, done: boolean) {
+      if (!active) return;
       const ended = new Date();
+      const at = ended.toISOString();
       const spent = Math.max(0, Math.round((ended.getTime() - Date.parse(active.startedAt)) / 60_000));
-      const session = {
-        id: crypto.randomUUID(), item_id: item.id, bucket_id: item.bucket_id, minutes_planned: active.minutes,
-        // A session left open overnight shouldn't count as ten hours of work.
-        minutes_spent: Math.min(spent, active.minutes * 3), energy: active.energy, outcome,
-        started_at: active.startedAt, ended_at: ended.toISOString(),
-      };
       setActive(null);
-      await commit((s) => ({ ...s, sessions: [...s.sessions, session] }), (st) => st.addSession(session));
-      return Math.max(0, active.minutes - spent);
+      // Closed straight away, so there's nothing worth keeping.
+      if (!done && spent < 1) return;
+      const session: Session = {
+        id: crypto.randomUUID(), item_id: item.id, bucket_id: item.bucket_id, minutes_planned: active.minutes,
+        // A timer left open overnight shouldn't count as ten hours of work.
+        minutes_spent: Math.min(spent, active.minutes * 3), energy: active.energy, outcome: done ? "done" : "more",
+        started_at: active.startedAt, ended_at: at,
+      };
+      const saved = await commit((s) => ({ ...s, sessions: [...s.sessions, session] }), (st) => st.addSession(session));
+      if (!(await putItems([{ ...item, done_at: done ? at : null, touched_at: at }])) || !saved) return;
+      if (done) setFinished({ title: item.title, left: Math.max(0, active.minutes - spent) });
+      else say(`${duration(spent)} in. It's still on your board.`, { label: "Add next step", run: () => setEditing(item.parent_id ?? item.id) });
     },
 
     async restore(next: Snapshot) {

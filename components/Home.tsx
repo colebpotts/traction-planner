@@ -1,24 +1,21 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { duration } from "@/lib/dates";
-import { pick } from "@/lib/pick";
+import { dayLabel, duration } from "@/lib/dates";
+import { lightestDay, pick } from "@/lib/pick";
 import type { Energy, Item } from "@/lib/types";
 import { weekSummary } from "@/lib/week";
 import { newItem, useApp } from "./AppProvider";
-import { Session } from "./Session";
+import { Times } from "./Times";
 import { Welcome } from "./Welcome";
 
-const TIMES = [10, 20, 45, 90];
-
 export function Home() {
-  const { status, buckets, items, sessions, now, active, begin, putItems, setDump } = useApp();
+  const { status, buckets, items, sessions, now, finished, begin, putItems, say, setDump, setFinished } = useApp();
   const [minutes, setMinutes] = useState<number | null>(null);
-  const [typed, setTyped] = useState("");
+  const [seed, setSeed] = useState(0);
   const [bucketId, setBucketId] = useState<string | null>(null);
   const [energy, setEnergy] = useState<Energy | null>(null);
   const [skip, setSkip] = useState<ReadonlySet<string>>(new Set());
-  const [finished, setFinished] = useState<{ text: string; left: number } | null>(null);
 
   if (status === "loading") return <main className="now" aria-busy="true" />;
   if (status === "error")
@@ -29,27 +26,18 @@ export function Home() {
       </main>
     );
 
-  const current = active && items.find((i) => i.id === active.itemId && !i.done_at);
-  if (active && current)
-    return (
-      <Session
-        key={active.startedAt}
-        active={active}
-        item={current}
-        onEnd={(text, left) => {
-          setFinished(text ? { text, left } : null);
-          setMinutes(null);
-          setTyped("");
-          setSkip(new Set());
-        }}
-      />
-    );
   if (!buckets.length) return <Welcome />;
 
   const bucket = buckets.find((b) => b.id === bucketId) ?? null;
-  const choose = (m: number) => {
+  const choose = (m: number | null) => {
     setMinutes(m);
     setSkip(new Set());
+  };
+  /** Starts the timer, and leaves this page fresh for afterwards. */
+  const start = (item: Item, m: number) => {
+    begin(item, m, energy);
+    choose(null);
+    setSeed(seed + 1);
   };
   const look = (id: string | null) => {
     setBucketId(id);
@@ -57,7 +45,13 @@ export function Home() {
   };
   const step = async (parent: Item, title: string, m: number) => {
     const child = newItem({ title, minutes: m, bucket_id: parent.bucket_id, parent_id: parent.parent_id ?? parent.id });
-    if (await putItems([child])) begin(child, m, energy);
+    if (await putItems([child])) start(child, m);
+  };
+  const later = async (item: Item) => {
+    const day = lightestDay(items, now);
+    setSkip(new Set([...skip, item.id]));
+    if (await putItems([{ ...item, planned_on: day, times_moved: item.times_moved + 1, touched_at: new Date().toISOString() }]))
+      say(`Moved to ${dayLabel(day, now)}`, { label: "Undo", run: () => void putItems([item]) });
   };
 
   const found = minutes ? pick({ items, buckets, minutes, bucketId: bucket?.id ?? null, energy, now, skip }) : null;
@@ -68,35 +62,16 @@ export function Home() {
     <main className="now">
       {finished && (
         <div className="finished" role="status">
-          <p>{finished.text}</p>
+          <p>Done: {finished.title}</p>
           {finished.left >= 5 && (
-            <button className="link" onClick={() => { choose(finished.left); setTyped(String(finished.left)); setFinished(null); }}>
+            <button className="link" onClick={() => { choose(finished.left); setSeed(seed + 1); setFinished(null); }}>
               Use the {finished.left} min left
             </button>
           )}
         </div>
       )}
       <h1>How long have you got?</h1>
-      <div className="times" role="group" aria-label="Minutes you have">
-        {TIMES.map((m) => (
-          <button key={m} aria-pressed={minutes === m && !typed} onClick={() => { choose(m); setTyped(""); }}>
-            {m}<small>min</small>
-          </button>
-        ))}
-        <label data-on={Boolean(typed)}>
-          <input
-            type="number" inputMode="numeric" min={1} max={600} placeholder="–" value={typed}
-            aria-label="Another number of minutes"
-            onChange={(e) => {
-              setTyped(e.target.value);
-              const m = Math.round(Number(e.target.value));
-              if (m >= 1 && m <= 600) choose(m);
-              else setMinutes(null);
-            }}
-          />
-          <small>other</small>
-        </label>
-      </div>
+      <Times key={seed} value={minutes} onChange={choose} />
       <p className="terms">
         Look in{" "}
         <select aria-label="Bucket" value={bucket?.id ?? ""} onChange={(e) => look(e.target.value || null)}>
@@ -132,7 +107,8 @@ export function Home() {
               bucket={buckets.find((b) => b.id === found.item.bucket_id)?.name ?? "No bucket"}
               minutes={minutes}
               reason={found.kind === "item" ? found.reason : null}
-              onStart={() => begin(found.item, minutes, energy)}
+              onStart={() => start(found.item, minutes)}
+              onLater={() => void later(found.item)}
               onStep={(title) => void step(found.item, title, minutes)}
               onAnother={() => setSkip(new Set([...skip, found.item.id]))}
               extra={found.kind === "slice" ? everywhere : null}
@@ -159,6 +135,7 @@ function Suggestion(props: {
   onStart: () => void;
   onStep: (title: string) => void;
   onAnother: () => void;
+  onLater: () => void;
   extra: ReactNode;
 }) {
   const { item, parent, bucket, minutes, reason } = props;
@@ -187,6 +164,7 @@ function Suggestion(props: {
         <div className="row">
           <button className="go" onClick={props.onStart}>Start</button>
           <button className="link" onClick={props.onAnother}>Another</button>
+          <button className="link" onClick={props.onLater}>Not today</button>
           <button className="link" onClick={() => setSmall(true)}>Make it smaller</button>
         </div>
       )}

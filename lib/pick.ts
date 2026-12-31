@@ -106,3 +106,7 @@ export function lightestDay(items: Item[], now: string) {
     items.filter((i) => !i.done_at && i.planned_on === day).reduce((sum, i) => sum + (i.minutes ?? 30), 0);
   return days.reduce((a, b) => (load(b) < load(a) ? b : a));
 }
+
+/** The first open step of an item, in the order they were added. */
+export const nextStep = (items: Item[], item: Item): Item | undefined =>
+  items.filter((i) => i.parent_id === item.id && !i.done_at).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];

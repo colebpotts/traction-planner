@@ -29,7 +29,7 @@ textarea { display: block; resize: vertical; }
 .link { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; }
 .end { margin-left: auto; }
-.label, .facts, .clock, .times small { font: 400 13px/1.4 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.02em; }
+.label, .facts, .times small { font: 400 13px/1.4 "Geist Mono Variable", ui-monospace, monospace; letter-spacing: 0.02em; }
 
 .app { min-height: 100dvh; display: flex; flex-direction: column; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; padding: calc(14px + env(safe-area-inset-top)) var(--gutter) 0; }
@@ -56,23 +56,31 @@ nav a:hover, nav a[aria-current] { color: var(--ink); }
 article { display: grid; gap: 14px; margin-top: 20px; }
 article .label { padding-bottom: 10px; border-bottom: 1px solid var(--ink); }
 article h2 { font-size: clamp(30px, 4vw, 44px); margin-top: 8px; }
-.why, .week, .notes { color: var(--soft); font-size: 19px; }
+.why, .week { color: var(--soft); font-size: 19px; }
 article .row, .step .row { margin-top: 6px; }
 .step { display: grid; gap: 10px; }
-.notes { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 60ch; }
 .finished { font-size: 19px; }
 .finished .link { margin-top: 2px; }
-.progress { border-top: 1px solid var(--rule); }
-.progress div { height: 3px; margin-top: -2px; background: var(--ink); }
-.clock { color: var(--soft); font-size: 15px; }
 .picks { display: flex; flex-wrap: wrap; gap: 8px; }
 .picks button { padding: 0 16px; border: 1px solid var(--rule); border-radius: 6px; }
 .picks button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .inline { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
 
+/* The timer: nothing else on screen */
+[hidden] { display: none !important; }
+.focus { position: relative; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: clamp(20px, 4vh, 36px); padding: calc(72px + env(safe-area-inset-top)) var(--gutter) calc(48px + env(safe-area-inset-bottom)); }
+.timer { font-size: clamp(96px, 27vw, 340px); line-height: 0.9; letter-spacing: -0.04em; margin-left: -0.04em; font-variant-numeric: tabular-nums; }
+.focus h1 { font-size: clamp(28px, 4vw, 48px); max-width: 24ch; }
+.focus h1:focus { outline: 0; }
+.focus .go { min-height: 54px; padding: 0 34px; font-size: 19px; }
+.close { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: calc(var(--gutter) - 12px); display: grid; place-items: center; width: 52px; height: 52px; }
+
 /* Board: every bucket is a column with its items underneath */
 .board { flex: 1; padding: clamp(28px, 6vh, 64px) 0 calc(var(--bar) + 56px); }
-.head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; padding: 0 var(--gutter); margin-bottom: clamp(24px, 5vh, 48px); }
+.board > .finished { padding: 0 var(--gutter); margin-bottom: 28px; }
+[data-picking="true"] .column li { grid-template-columns: 1fr; }
+[data-picking="true"] .open:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 0 var(--gutter); margin-bottom: clamp(24px, 5vh, 48px); }
 .columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 28px; padding: 0 var(--gutter); overflow-x: auto; scroll-padding-left: var(--gutter); }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--ink); }
 .top h2 { font-size: 22px; letter-spacing: -0.01em; padding: 8px 0; }
@@ -111,6 +119,11 @@ dialog::backdrop { background: #0a0a09a6; }
 dialog h2 { font-size: 28px; margin-bottom: 18px; }
 dialog h3 { font-size: 19px; }
 dialog form { display: grid; gap: 16px; }
+dialog .task { font-size: 22px; line-height: 1.25; margin: 0; overflow-wrap: anywhere; }
+dialog .from { color: var(--soft); margin: 4px 0 0; }
+dialog .times > * { height: 92px; font-size: 32px; }
+dialog .times input { font-size: 32px; }
+dialog .times label { color: var(--ink); gap: 8px; }
 dialog label { display: grid; gap: 6px; color: var(--soft); font-size: 15px; }
 dialog label > :is(input, select, textarea) { color: var(--ink); font-size: 17px; }
 dialog p { margin-bottom: 14px; }
